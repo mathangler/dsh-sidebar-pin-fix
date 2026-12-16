@@ -26,30 +26,50 @@ git clone https://github.com/mathangler/dsh-sidebar-pin-fix.git ~/.dsh/skills/ds
 
 > 使用 `dsh-sidebar-pin-fix` Skill 检查并修复侧栏固定回弹问题。
 
-也可以在同一份 Skill 目录中直接运行脚本：
+也可以在同一份 Skill 目录中直接运行。**首选一条命令**：
 
 ```sh
-node scripts/fix.mjs status
-node scripts/fix.mjs apply
+node scripts/fix.mjs apply --json
 ```
 
-`status` 只读检查；`apply` 仅在侧栏包版本、LF 归一化后的 `lib/client.js` SHA-256 和原片段都匹配时才会打补丁。它不会增加插件、修改 DSH profile 或注册自动重放钩子。
+`apply` 内部依次完成安装定位、状态判定、版本/哈希/唯一片段校验、JS 语法检查、补丁行为自检、可写性预检、备份、原子替换和回读校验；不需要先跑 `status`。只有已知官方原版（`READY_TO_PATCH`）才会写入，已打补丁（`PATCHED_LOCAL`）是空操作，未知构建（`NEEDS_REVIEW`）返回退出码 2 且不写入。它不会增加插件、修改 DSH profile 或注册自动重放钩子。
+
+只读诊断、完整试运行和离线配方自检分别是：
+
+```sh
+node scripts/fix.mjs status --json
+node scripts/fix.mjs apply --dry-run --json
+node scripts/fix.mjs selftest --json
+```
+
+安装定位顺序是 `--install-dir` > `DSH_INSTALL_DIR` > 自动发现；自动发现多个安装时会拒绝猜测并列出候选项。退出码统一为：`0` 已知状态/已完成/无需操作，`2` 需要人工分析或选择安装，`1` 参数或执行错误。完整的 `result` 决策表和 `--json` 字段见 [SKILL.md](SKILL.md)。
 
 应用补丁后需要**完全重启 DSH**，再刷新页面；首次请重新取消固定一次，让此前从未持久化的状态写入浏览器 `localStorage`。
 
 ## 官方升级
 
-正常升级或重装 `@deepseek-ai/dsh` 会替换侧栏运行文件，本地临时补丁通常随之消失。升级后先复现问题并运行 `status`：
+正常升级或重装 `@deepseek-ai/dsh` 会替换侧栏运行文件，本地临时补丁通常随之消失。升级后先复现问题并运行 `status --json`：
 
 - 官方已经修复：不要重新应用本 Skill 的补丁；验证后可删除临时键 `dsh.local-fix.sidebar-unpinned.v1`。
 - 新版仍未修复：脚本会返回 `NEEDS_REVIEW`，Skill 说明了如何核对新源码并更新版本配方，然后再次安全应用。
+- 仍返回 `NEEDS_REVIEW` 且 `versionMismatch: true`：文件还是旧补丁，但包版本已变化，先重装官方包确认来源。
 
 详细步骤、安全边界、验证清单和配方格式见 [SKILL.md](SKILL.md)。
+
+## 校验与测试
+
+```sh
+node --test tests
+node scripts/fix.mjs selftest --json
+```
+
+测试只使用 Node 内置模块和临时 fixture，不会读取或修改真实 DSH 安装。
 
 ## 目录
 
 | 文件 | 作用 |
 |---|---|
-| `SKILL.md` | DSH 工作流与官方升级退场说明 |
+| `SKILL.md` | DSH 工作流、决策表与官方升级退场说明 |
 | `scripts/fix.mjs` | 三平台共用的发现、检测、校验、备份、应用脚本 |
 | `recipes/*.json` | 已验证的官方版本配方；每个版本对应其运行时文件哈希 |
+| `tests/fix.test.mjs` | 使用 `node:test` 的回归测试 |

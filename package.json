@@ -1,0 +1,12 @@
+{
+  "name": "dsh-sidebar-pin-fix",
+  "private": true,
+  "description": "DSH sidebar unpin persistence temporary fix skill",
+  "scripts": {
+    "test": "node --test tests/",
+    "selftest": "node scripts/fix.mjs selftest --json"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
