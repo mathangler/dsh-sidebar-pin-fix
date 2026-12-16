@@ -550,7 +550,7 @@ function inspect(options, recipes) {
       state = 'PATCHED_LOCAL'
       recipe = sameVersionPatched
       patchedSha256 = clientSha256
-      next = '本地临时补丁已生效，且与已知配方的补丁输出逐字节一致。无需重复应用，也无需重启 DSH：client-hmr 会在约 500ms 内自动热重载该插件；等待约 1 秒或刷新页面后验证页面行为。'
+      next = '本地临时补丁已生效，且与已知配方的补丁输出逐字节一致。无需重复应用，也无需重启 DSH：client-hmr 会自动热重载该插件（也可刷新页面）。修改已完成：请告知用户自行检查页面效果，不要自动进行页面验证；如用户反馈问题，再按对话调整。'
     } else if (otherVersionPatched) {
       recipe = otherVersionPatched
       versionMismatch = true
@@ -708,7 +708,7 @@ function applyReady(info) {
 
   return {
     backupPath,
-    next: '已写入补丁并通过回读校验。无需重启 DSH：client-hmr 会在约 500ms 内自动热重载该插件（也可刷新页面）；等待约 1 秒后验证页面行为。不要结束当前承载本会话的 DSH 进程。',
+    next: '已写入补丁并通过回读校验。无需重启 DSH：client-hmr 会在约 500ms 内自动热重载该插件（也可刷新页面）。修改已完成：请告知用户自行检查页面效果，不要自动进行页面验证；如用户反馈问题，再按对话调整。',
   }
 }
 

@@ -1,6 +1,6 @@
 ---
 name: dsh-sidebar-pin-fix
-description: 修复 DSH 左侧边栏面板“取消固定后刷新又固定”的问题。单条 Node 命令完成安装定位、状态判定、完整校验和临时补丁写入；只在已知官方版本和文件哈希匹配时生效，官方升级后可被覆盖，并保留重新分析新版的流程。
+description: 修复 DSH 左侧边栏面板“取消固定后刷新又固定”的问题。单条 Node 命令完成安装定位、状态判定、完整校验和临时补丁写入；只在已知官方版本和文件哈希匹配时生效，官方升级后可被覆盖，并保留重新分析新版的流程。应用成功后停止自动化，由用户自行检查页面。
 whenToUse: 用户反馈 DSH 侧边栏里的自动化任务、代码评审或其他全局面板取消固定后刷新回弹；或 DSH 升级后需要重新检查、重新应用这类临时持久化补丁。
 ---
 
@@ -17,6 +17,7 @@ whenToUse: 用户反馈 DSH 侧边栏里的自动化任务、代码评审或其�
 - `apply` 内置全部校验：包版本、LF 归一化后的文件 SHA-256、原代码片段出现次数、补丁 JS 语法、补丁行为自检和写入权限。任何一项不符就返回 `NEEDS_REVIEW` 并停止，**不会写入**；不能绕过脚本手工写入。
 - 不要从运行中的 DSH 任务内部终止 DSH 进程。Web 组合默认挂载 `dsh-client-hmr`：`apply` 的原子替换会被它在约 500ms 内检测到并自动热重载侧栏插件，**默认无需重启 DSH**（见“生效机制”）。只有 HMR 不可用且刷新后仍无效时，才请用户手动完全重启 DSH；不要结束当前承载会话的进程。
 - 浏览器存储是**按浏览器、按访问源**保存的（协议、主机、端口都算源）。换浏览器、换端口或不同 profile 不会共享取消固定状态。
+- **修改完成后不做自动验证。** `apply` 返回 `APPLIED` 或 `ALREADY_PATCHED` 就停止自动化：不要自动刷新页面、操作侧栏、取消/固定面板、读取或改写 `localStorage`，也不要等待、轮询或运行页面检查脚本。把结果、生效方式和备份路径告诉用户，由用户自行检查确认；用户反馈问题后再通过对话调整。
 
 ## 快速执行（首选一条命令）
 
@@ -26,7 +27,7 @@ whenToUse: 用户反馈 DSH 侧边栏里的自动化任务、代码评审或其�
 node "<本目录>/scripts/fix.mjs" apply --json
 ```
 
-`apply` 不是“盲目写入”。它在一个进程内依次完成：定位安装 → 判定状态 → 校验版本/哈希/唯一片段 → JS 语法解析 → 补丁行为自检 → 可写性预检 → 备份 → 原子替换 → 回读校验。只有 `READY_TO_PATCH` 才会写入；`PATCHED_LOCAL` 是安全空操作；`NEEDS_REVIEW` 返回退出码 2 且不写入任何文件。因此**不需要先跑 `status`**，直接运行 `apply` 即可；命令可安全重试、幂等。`APPLIED` 后也无需重启 DSH，侧栏插件会由 `client-hmr` 自动热重载（失败回退见“生效机制”）。
+`apply` 不是“盲目写入”。它在一个进程内依次完成：定位安装 → 判定状态 → 校验版本/哈希/唯一片段 → JS 语法解析 → 补丁行为自检 → 可写性预检 → 备份 → 原子替换 → 回读校验。只有 `READY_TO_PATCH` 才会写入；`PATCHED_LOCAL` 是安全空操作；`NEEDS_REVIEW` 返回退出码 2 且不写入任何文件。因此**不需要先跑 `status`**，直接运行 `apply` 即可；命令可安全重试、幂等。`APPLIED` 后也无需重启 DSH，侧栏插件会由 `client-hmr` 自动热重载（失败回退见“生效机制”）。**`APPLIED` / `ALREADY_PATCHED` 后立即停止自动化：不要刷新页面、操作侧栏、检查或写入 `localStorage`，把结果交给用户自行确认；用户反馈问题后再继续。**
 
 `--json` 在成功和出错时都输出可解析的 JSON，主要字段：`ok`、`command`、`result`、`exitCode`、`state`、`next`、`recipeId`、`version`、`clientSha256`、`patchedSha256`、`oldOccurrences`、`issues`、`versionMismatch`、`backupPath`。`state` 是当前磁盘状态（`APPLIED` 后为 `PATCHED_LOCAL`），`result` 是本次动作的结果。
 
@@ -50,10 +51,10 @@ node "<本目录>/scripts/fix.mjs" selftest --json        # 离线检查全部�
 
 | 退出码 | result | 含义 | 立即执行 |
 |---|---|---|---|
-| 0 | `APPLIED` | 已校验、备份、原子写入并回读一致（`state` 此时为 `PATCHED_LOCAL`） | 进入“应用后的步骤” |
-| 0 | `ALREADY_PATCHED` | 文件已是当前版本已知配方的完整补丁输出 | 不重复写入；等待 HMR 生效或刷新后验证页面 |
+| 0 | `APPLIED` | 已校验、备份、原子写入并回读一致（`state` 此时为 `PATCHED_LOCAL`） | **停止自动化**；报告结果与备份路径，由用户自行检查页面（见“修改完成后：交给用户检查”） |
+| 0 | `ALREADY_PATCHED` | 文件已是当前版本已知配方的完整补丁输出 | 不重复写入；同样**停止自动化**，交给用户自行检查 |
 | 0 | `DRY_RUN_OK` | 仅 `--dry-run`：完整校验通过，未写入、未建备份 | 去掉 `--dry-run` 再运行 `apply` |
-| 0 | `READY_TO_PATCH` / `PATCHED_LOCAL` | `status` 的只读检查结果 | READY 时运行 `apply`；PATCHED 时只做页面验证 |
+| 0 | `READY_TO_PATCH` / `PATCHED_LOCAL` | `status` 的只读检查结果 | READY 时运行 `apply`；PATCHED 时停止并把结果交给用户，不自动验证 |
 | 2 | `NEEDS_REVIEW` | 不是已知官方原版、配方校验失败、只读安装，或版本不匹配的旧补丁残留；看 `next` 与 `issues` | **不要写入**；按 `next` 处理或进入“新版重新分析” |
 | 2 | `AMBIGUOUS_INSTALL` | 自动发现多个安装 | 从 `candidates` 选一个，用 `--install-dir` 重跑 |
 | 2 | `INSTALL_NOT_FOUND` | 找不到可写的 npm/CLI 安装 | 向用户确认路径；Desktop、只读系统目录、源码 checkout 不支持原地修改 |
@@ -66,27 +67,41 @@ node "<本目录>/scripts/fix.mjs" selftest --json        # 离线检查全部�
 - `result` 为 `NEEDS_REVIEW` 且 `versionMismatch: true`：文件仍是旧配方的补丁输出但包版本已变化，说明官方文件没有被真正替换。让用户先重装官方包并确认来源，不要继续沿用旧补丁。
 - 只有 `status` 会返回 `READY_TO_PATCH` / `PATCHED_LOCAL` 作为 `result`；`apply` 的 `result` 是 `APPLIED` / `ALREADY_PATCHED` / `DRY_RUN_OK` / `NEEDS_REVIEW`。
 - 在 `apply` 成功前不要手工编辑 `lib/client.js`；任何手工改动都会使哈希不匹配，后续 `status` 只会报 `NEEDS_REVIEW`。
+- `APPLIED` 之后的页面验证由用户完成；不要因为想确认结果而自动刷新、操作 UI 或读取浏览器存储。
 
 ### 生效机制（为什么不用重启）
 
 - DSH 0.3.0-rc.2 与 rc.3 的 `dsh-web-app` Web 组合都挂载了 `@deepseek-ai/dsh-client-hmr`。它的 Host 端对所有 client bundle 做 stat 轮询（`pollIntervalMs` 默认 500ms）；`apply` 的原子替换会改变 `mtime`/`ctime`/`size`，因此会被识别。
 - 变化后 `clientModules.rebuilt(id)` 重新读取 bundle、更新 revision 和图，并通过 `pluginEvents` 推送 `rebuilt` 帧；已打开页面的 `entries.reload(id, rev)` 会重新执行 bundle 并重挂载该插件。没有打开页面时，下次页面加载会拿到新图。
-- 因此默认流程是：`apply` → 等待约 1 秒（或刷新一次）→ 取消固定一次 → 刷新验证。**不需要重启 DSH。**
-- 回退：仅在 `client-hmr` 被禁用或未挂载、事件流断连，或等待约 2 秒并刷新一次后仍是旧行为时，才请用户手动完全退出并重启 DSH。此时仅刷新浏览器可能不够，因为 Host 在内存里保存了 bundle 快照。
+- 因此 `apply` 成功后**不需要重启 DSH**：已打开的页面会自动热重载，用户刷新页面也能加载新图。这里只说明生效机制；不要由程序自动等待或验证，验证由用户完成。
+- 回退：若用户反馈在约 2 秒后刷新仍是旧行为（或 `client-hmr` 被禁用/未挂载、事件流断连），再请用户手动完全退出并重启 DSH。此时仅刷新浏览器可能不够，因为 Host 在内存里保存了 bundle 快照。
 
-## 应用后的步骤
+## 修改完成后：交给用户检查（不要自动验证）
 
-1. `apply` 成功后已经备份并回读校验。备份在同一个 `lib` 目录，名为 `client.js.local-pin-fix-<版本>-<时间>.bak`，输出中的 `backupPath` 是实际路径。
-2. **无需重启 DSH。** Web 端默认的 `dsh-client-hmr` 会在约 500ms 内检测到 `lib/client.js` 变化并热重载侧栏插件；也可以直接刷新一次 DSH Web 页面。不要结束当前正在承载本会话的进程。
-3. 新代码首次生效时，`localStorage` 里还没有记录，所以第一次仍显示旧的固定状态。重新取消固定“自动化任务”和“代码评审”等需要的面板各一次；此时它们应在“更多”菜单里。
-4. 刷新页面：它们应留在“更多”菜单，侧栏不显示。再从“更多”固定一个并刷新，应继续显示在侧栏。若等待约 2 秒并刷新一次后页面仍是旧行为，再按“生效机制”的回退步骤处理。
-5. 浏览器控制台的当前站点 `localStorage` 中，键 `dsh.local-fix.sidebar-unpinned.v1` 应包含未固定的面板 ID（当前为 `schedules`、`forge-review`）。可直接运行下面的表达式查看：
+`apply` 返回 `APPLIED` 或 `ALREADY_PATCHED` 后，Skill 的自动流程到此结束。**不要自动刷新页面、操作侧栏、取消/固定面板、读取或改写浏览器 `localStorage`，也不要等待 HMR、轮询或运行任何页面验证脚本。** 直接向用户报告：
+
+- 修改结果与 `recipeId`（若为 `APPLIED`，同时给出 `backupPath`）。
+- 无需重启 DSH；`client-hmr` 会自动热重载该插件，用户刷新页面也可生效（见“生效机制”）。
+- 请用户自行检查页面效果；如有问题，再通过对话继续调整。
+
+然后结束本轮，等用户确认或反馈。
+
+以下是**用户自行检查时**可以参考的步骤，不是程序要自动执行的步骤：
+
+1. 修改完成后等待约 1 秒，或刷新一次 DSH Web 页面，让新代码生效。
+2. 首次生效时 `localStorage` 还没有记录，所以第一次仍显示旧的固定状态。重新取消固定“自动化任务”和“代码评审”等需要的面板各一次；此时它们应在“更多”菜单里。
+3. 刷新页面：它们应留在“更多”菜单，侧栏不显示。再从“更多”固定一个并刷新，应继续显示在侧栏。
+4. 浏览器控制台当前站点的 `localStorage` 中，键 `dsh.local-fix.sidebar-unpinned.v1` 应包含未固定的面板 ID（当前为 `schedules`、`forge-review`）。可运行：
 
    ```js
    JSON.parse(localStorage.getItem("dsh.local-fix.sidebar-unpinned.v1") || "[]")
    ```
 
    值为无法解析的数据或存储被禁用时，补丁会退回内存模式，不阻断使用。
+
+5. 若等待约 2 秒并刷新一次后仍是旧行为，再考虑手动完全退出并重启 DSH（见“生效机制”的回退）；不要结束当前承载本会话的 DSH 进程。
+
+`apply` 已把原文件备份在同一个 `lib` 目录，名为 `client.js.local-pin-fix-<版本>-<时间>.bak`；输出中的 `backupPath` 是实际路径。
 
 ## 官方升级后如何退场
 
@@ -131,7 +146,7 @@ node "<本目录>/scripts/fix.mjs" selftest --json        # 离线检查全部�
    node "<本目录>/scripts/fix.mjs" apply --dry-run --json
    ```
 
-   两者都为退出码 0 后再 `apply`；随后按“应用后的步骤”等待 HMR 生效（或刷新一次）、取消固定、刷新验证；无需重启。若官方新实现需要不同的持久化机制或需要改多个文件，不要把复杂改动硬塞进这个仅替换单片段脚本；应停下来说明需要新的方案。
+   两者都为退出码 0 后再 `apply`；`apply` 成功后立即停止自动化，把结果与备份路径交给用户自行检查（见“修改完成后：交给用户检查”），不要自动等待、刷新页面或验证。若官方新实现需要不同的持久化机制或需要改多个文件，不要把复杂改动硬塞进这个仅替换单片段脚本；应停下来说明需要新的方案。
 
 ### 状态是怎么判定的
 
