@@ -44,7 +44,7 @@ node scripts/fix.mjs selftest --json
 
 安装定位顺序是 `--install-dir` > `DSH_INSTALL_DIR` > 自动发现；自动发现多个安装时会拒绝猜测并列出候选项。退出码统一为：`0` 已知状态/已完成/无需操作，`2` 需要人工分析或选择安装，`1` 参数或执行错误。完整的 `result` 决策表和 `--json` 字段见 [SKILL.md](SKILL.md)。
 
-应用补丁后需要**完全重启 DSH**，再刷新页面；首次请重新取消固定一次，让此前从未持久化的状态写入浏览器 `localStorage`。
+应用补丁后**不需要重启 DSH**：默认 Web 组合挂载的 `dsh-client-hmr` 会在约 500ms 内检测到 `lib/client.js` 变化并热重载侧栏插件，也可以直接刷新页面。首次生效时请重新取消固定一次，让此前从未持久化的状态写入浏览器 `localStorage`。若 HMR 被禁用且刷新仍无效，再手动完全重启 DSH。
 
 ## 官方升级
 

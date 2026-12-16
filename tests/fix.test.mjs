@@ -166,6 +166,8 @@ test('apply：单条命令完成写入，备份原文件，重复执行不重复
   assert.equal(second.json.state, 'PATCHED_LOCAL')
   assert.equal(second.json.changed, false)
   assert.equal(second.json.backupPath, undefined)
+  assert.ok(second.json.next.includes('无需重启 DSH'))
+  assert.ok(second.json.next.includes('client-hmr'))
   assert.deepEqual(backupsIn(sandbox.libDir), backupsAfterFirst)
   assert.equal(readFileSync(sandbox.clientPath, 'utf8'), sandbox.patchedSource)
 
@@ -377,11 +379,13 @@ test('selftest：离线校验全部配方语法与补丁行为', t => {
   assert.ok(human.stdout.includes('自检通过'))
 })
 
-test('人类可读输出：apply 成功后会给出重启提示', t => {
+test('人类可读输出：apply 成功后提示无需重启、由 client-hmr 热重载', t => {
   const sandbox = createSandbox(t)
   const result = run(sandbox.script, ['apply', '--package-dir', sandbox.packageDir])
   assert.equal(result.code, 0, result.stderr)
   assert.ok(result.stdout.includes('结果: APPLIED'))
-  assert.ok(result.stdout.includes('完全退出并重新启动 DSH'))
+  assert.ok(result.stdout.includes('无需重启 DSH'))
+  assert.ok(result.stdout.includes('client-hmr'))
+  assert.equal(result.stdout.includes('完全退出并重新启动 DSH'), false)
   assert.equal(result.stdout.includes('不要从当前 DSH 任务内部终止'), true)
 })
