@@ -550,16 +550,16 @@ function inspect(options, recipes) {
       state = 'PATCHED_LOCAL'
       recipe = sameVersionPatched
       patchedSha256 = clientSha256
-      next = '本地临时补丁已生效，且与已知配方的补丁输出逐字节一致。无需重复应用，也无需重启 DSH：client-hmr 会自动热重载该插件（也可刷新页面）。修改已完成：请告知用户自行检查页面效果，不要自动进行页面验证；如用户反馈问题，再按对话调整。'
+      next = '补丁已生效并与已知配方输出逐字节一致，无需重复应用，也无需重启 DSH。请刷新页面验证，有问题再反馈。'
     } else if (otherVersionPatched) {
       recipe = otherVersionPatched
       versionMismatch = true
       patchedSha256 = clientSha256
-      next = `运行时文件与配方 ${otherVersionPatched.id}（包版本 ${otherVersionPatched.packageVersion}）的补丁输出逐字节一致，但当前包版本是 ${manifest.version}：官方文件可能没有被真正替换。不要继续沿用旧补丁；先重装官方包并确认来源，再重新运行 status。`
+      next = `运行时文件与配方 ${otherVersionPatched.id}（包版本 ${otherVersionPatched.packageVersion}）的补丁输出逐字节一致，但当前包版本是 ${manifest.version}：官方文件可能没有被真正替换。不要继续沿用旧补丁；先重装官方包并确认来源，再重跑 apply。`
     } else if (source.includes(LOCAL_MARKER)) {
       next = '文件包含本方案的本地键，但不匹配任何已知配方的完整补丁输出（可能被手工改动、配方缺失或官方已部分替换）。不要重复 apply；先核对文件来源并重新分析。'
     } else {
-      next = '不是已知官方原版。先复现问题并检查当前源码；若官方已修复则停手，未修复则新增配方。'
+      next = '不是已知官方原版。直接只读检查当前源码是否仍为纯内存固定：仍存在则新增配方后重跑 apply；官方已修则停止并告知用户。'
     }
   }
 
@@ -708,7 +708,7 @@ function applyReady(info) {
 
   return {
     backupPath,
-    next: '已写入补丁并通过回读校验。无需重启 DSH：client-hmr 会在约 500ms 内自动热重载该插件（也可刷新页面）。修改已完成：请告知用户自行检查页面效果，不要自动进行页面验证；如用户反馈问题，再按对话调整。',
+    next: '已修复并通过回读校验。无需重启 DSH：约 500ms 内自动热重载（也可刷新页面）；请刷新页面验证，有问题再反馈。',
   }
 }
 
